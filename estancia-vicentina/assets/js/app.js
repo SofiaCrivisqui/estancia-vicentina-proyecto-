@@ -1,80 +1,251 @@
 /* Interacciones compartidas. Los datos editables viven en configuracion.js. */
 (() => {
   'use strict';
+
   const config = window.VICENTINA;
-  const track = window.VicentinaTracking;
-  document.querySelectorAll('[data-content]').forEach(el => {
-    if (typeof config.textos[el.dataset.content] === 'string') el.textContent = config.textos[el.dataset.content];
-  });
-  document.querySelectorAll('[data-page]').forEach(el => {
-    if (el.tagName === 'A' && el.dataset.page === document.body.dataset.page) el.setAttribute('aria-current','page');
-  });
-  document.querySelectorAll('[data-phone]').forEach(el => { el.textContent = config.contacto.telefonoVisible; el.href = 'tel:+' + config.contacto.telefono.replace(/\D/g,''); });
-  document.querySelectorAll('[data-email]').forEach(el => { el.textContent = config.contacto.email; el.href = 'mailto:' + config.contacto.email; });
-  document.querySelectorAll('[data-whatsapp]').forEach(el => { el.href = 'https://wa.me/' + config.contacto.whatsapp.replace(/\D/g,'') + '?text=' + encodeURIComponent(config.contacto.mensajeWhatsapp); });
-  function external(el,url) {
-    try { const parsed = new URL(url); if (parsed.protocol !== 'https:') return; el.href = parsed.href; el.target='_blank'; el.rel='noopener noreferrer'; el.hidden=false; } catch { /* Enlace aún no entregado */ }
+  const tracking = window.VicentinaTracking;
+
+  function registrarEvento(nombre, datos) {
+    tracking?.event?.(nombre, datos);
   }
-  document.querySelectorAll('[data-social]').forEach(el => external(el,config.redes[el.dataset.social]));
-  document.querySelectorAll('[data-linkedin]').forEach(el => external(el,config.linkedin[el.dataset.linkedin]));
-  const plan = document.querySelector('.plan-image');
-  if (plan) {
-    plan.src = config.plano.imagen;
-    document.querySelector('[data-plan-link]').href = config.plano.imagen;
-    document.querySelector('.plan-note').hidden = !config.plano.provisorio;
-    plan.alt = config.plano.provisorio ? 'Plano provisorio de Estancia Vicentina' : 'Plano de Estancia Vicentina';
+
+  // Textos editables y navegación.
+  document.querySelectorAll('[data-content]').forEach(elemento => {
+    const texto = config.textos[elemento.dataset.content];
+    if (typeof texto === 'string') {
+      elemento.textContent = texto;
+    }
+  });
+
+  document.querySelectorAll('a[data-page]').forEach(enlace => {
+    if (enlace.dataset.page === document.body.dataset.page) {
+      enlace.setAttribute('aria-current', 'page');
+    }
+  });
+
+  // Datos de contacto.
+  document.querySelectorAll('[data-phone]').forEach(enlace => {
+    enlace.textContent = config.contacto.telefonoVisible;
+    enlace.href = 'tel:+' + config.contacto.telefono.replace(/\D/g, '');
+  });
+
+  document.querySelectorAll('[data-email]').forEach(enlace => {
+    enlace.textContent = config.contacto.email;
+    enlace.href = 'mailto:' + config.contacto.email;
+  });
+
+  document.querySelectorAll('[data-whatsapp]').forEach(enlace => {
+    const numero = config.contacto.whatsapp.replace(/\D/g, '');
+    const mensaje = encodeURIComponent(config.contacto.mensajeWhatsapp);
+    enlace.href = `https://wa.me/${numero}?text=${mensaje}`;
+  });
+
+  // Redes sociales y perfiles del equipo.
+  function configurarEnlaceExterno(enlace, valor) {
+    enlace.hidden = true;
+    enlace.removeAttribute('href');
+
+    try {
+      const url = new URL(valor);
+      if (url.protocol !== 'https:') return;
+
+      enlace.href = url.href;
+      enlace.target = '_blank';
+      enlace.rel = 'noopener noreferrer';
+      enlace.hidden = false;
+    } catch {
+      // El enlace queda oculto hasta que se cargue una URL válida.
+    }
   }
+
+  document.querySelectorAll('[data-social]').forEach(enlace => {
+    configurarEnlaceExterno(enlace, config.redes[enlace.dataset.social]);
+  });
+
+  document.querySelectorAll('[data-linkedin]').forEach(enlace => {
+    configurarEnlaceExterno(enlace, config.linkedin[enlace.dataset.linkedin]);
+  });
+
+  // Plano del loteo. analytics.js registra el clic mediante data-track.
+  const plano = document.querySelector('.plan-image');
+  const enlacePlano = document.querySelector('[data-plan-link]');
+  const notaPlano = document.querySelector('.plan-note');
+
+  if (plano) {
+    plano.src = config.plano.imagen;
+    plano.alt = config.plano.provisorio
+      ? 'Plano provisorio de Estancia Vicentina'
+      : 'Plano de lotes de Estancia Vicentina';
+  }
+
+  if (enlacePlano) {
+    enlacePlano.href = config.plano.imagen;
+    enlacePlano.dataset.track = 'plan_open';
+    enlacePlano.dataset.label = 'Plano de lotes';
+  }
+
+  if (notaPlano) {
+    notaPlano.hidden = !config.plano.provisorio;
+  }
+
+  // Dirección pública del sitio y metadatos.
   if (config.sitio.url) {
     try {
-      const base = new URL(config.sitio.url.endsWith('/') ? config.sitio.url : config.sitio.url+'/');
-      const canonical = document.createElement('link'); canonical.rel='canonical'; canonical.href=new URL(document.body.dataset.page === 'home' ? './' : document.body.dataset.page+'.html',base).href; document.head.append(canonical);
-      document.querySelector('[property="og:image"]').content=new URL('assets/images/hero-home.webp',base).href;
-    } catch { /* Dominio no configurado */ }
+      const base = new URL(config.sitio.url.replace(/\/?$/, '/'));
+      const pagina = document.body.dataset.page;
+      const ruta = pagina === 'home' ? './' : `${pagina}.html`;
+
+      const canonical = document.querySelector('link[rel="canonical"]')
+        || document.createElement('link');
+
+      canonical.rel = 'canonical';
+      canonical.href = new URL(ruta, base).href;
+      if (!canonical.isConnected) document.head.append(canonical);
+
+      const imagenSocial = document.querySelector('[property="og:image"]');
+      if (imagenSocial) {
+        imagenSocial.content = new URL(imagenSocial.content, base).href;
+      }
+    } catch {
+      // El dominio puede dejarse vacío mientras se prepara la publicación.
+    }
   }
-  const toggle = document.querySelector('.menu-toggle');
+
+  // Menú móvil.
+  const botonMenu = document.querySelector('.menu-toggle');
   const menu = document.querySelector('#mobile-menu');
-  toggle.addEventListener('click', () => { menu.hidden = !menu.hidden; toggle.setAttribute('aria-expanded',String(!menu.hidden)); toggle.setAttribute('aria-label',menu.hidden?'Abrir menú':'Cerrar menú'); });
-  document.addEventListener('keydown', event => { if (event.key === 'Escape' && !menu.hidden) {menu.hidden=true;toggle.setAttribute('aria-expanded','false');toggle.focus();} });
-  const lot = new URLSearchParams(location.search).get('lote');
-  if (['origen','encuentro','reserva','general'].includes(lot)) { const select=document.querySelector('[name="lote"]'); if(select) select.value=lot; }
-  document.querySelectorAll('form[data-form]').forEach(form => {
-    let busy = false;
-    let started = false;
-    form.addEventListener('input', () => { if (!started) { track.event('form_start',{form_id:form.dataset.form}); started=true; } });
-    form.addEventListener('submit', async event => {
-      event.preventDefault();
-      if (busy || !form.reportValidity()) return;
-      const data = new FormData(form);
-      if (data.get('website')) return;
-      const id = form.dataset.form;
-      const endpoint = config.formularios[id+'Endpoint'];
-      const status = form.querySelector('.form-status');
-      status.textContent = '';
+
+  if (botonMenu && menu) {
+    function mostrarMenu(abierto) {
+      menu.hidden = !abierto;
+      botonMenu.setAttribute('aria-expanded', String(abierto));
+      botonMenu.setAttribute('aria-label', abierto ? 'Cerrar menú' : 'Abrir menú');
+    }
+
+    botonMenu.addEventListener('click', () => mostrarMenu(menu.hidden));
+
+    document.addEventListener('keydown', evento => {
+      if (evento.key === 'Escape' && !menu.hidden) {
+        mostrarMenu(false);
+        botonMenu.focus();
+      }
+    });
+  }
+
+  // Preselecciona el lote si aparece entre las opciones del formulario.
+  const lote = new URLSearchParams(window.location.search).get('lote');
+  const selectorLote = document.querySelector('select[name="lote"]');
+
+  if (lote && selectorLote) {
+    const existe = Array.from(selectorLote.options).some(opcion => opcion.value === lote);
+    if (existe) selectorLote.value = lote;
+  }
+
+  // Contacto y newsletter.
+  document.querySelectorAll('form[data-form]').forEach(formulario => {
+    const id = formulario.dataset.form;
+    const estado = formulario.querySelector('.form-status');
+    const boton = formulario.querySelector('[type="submit"]');
+
+    let enviando = false;
+    let iniciado = false;
+    let ultimoContenido = null;
+    let eventId = null;
+
+    formulario.addEventListener('input', () => {
+      if (!iniciado) {
+        iniciado = true;
+        registrarEvento('form_start', { form_id: id });
+      }
+    });
+
+    formulario.addEventListener('submit', async evento => {
+      evento.preventDefault();
+
+      if (enviando || !formulario.reportValidity()) return;
+
+      const datos = Object.fromEntries(new FormData(formulario));
+      if (datos.website) return;
+
+      const endpoint = config.formularios[id + 'Endpoint'];
+
       if (!endpoint) {
-        status.textContent = id === 'contacto' ? 'El envío desde la web todavía no está disponible. Podés consultarnos por WhatsApp o correo.' : 'La suscripción todavía no está disponible. Escribinos por correo para solicitar información.';
-        const link=document.createElement('a');link.textContent=' Escribinos';link.href='mailto:'+config.contacto.email;status.append(link);
-        track.event('form_unavailable',{form_id:id});
+        estado.textContent = id === 'contacto'
+          ? 'El envío desde la web todavía no está disponible. Podés consultarnos por correo.'
+          : 'La suscripción todavía no está disponible. Podés escribirnos por correo.';
+
+        const enlace = document.createElement('a');
+        enlace.textContent = ' Escribinos';
+        enlace.href = 'mailto:' + config.contacto.email;
+        estado.append(enlace);
+
+        registrarEvento('form_unavailable', { form_id: id });
         return;
       }
-      busy = true;
-      const button=form.querySelector('[type="submit"]');button.disabled=true;button.setAttribute('aria-busy','true');
-      status.textContent='Enviando…';
-      const eventId = globalThis.crypto?.randomUUID?.() || Date.now().toString(36)+Math.random().toString(36).slice(2);
-      const payload={...Object.fromEntries(data),form_id:id,event_id:eventId,attribution:track.attribution()};
-      track.event('form_submit',{form_id:id});
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(),15000);
+
+      // Ante un error, reintentar con los mismos datos conserva el identificador.
+      const contenido = JSON.stringify(datos);
+      if (contenido !== ultimoContenido) {
+        ultimoContenido = contenido;
+        eventId = globalThis.crypto?.randomUUID?.()
+          || Date.now().toString(36) + Math.random().toString(36).slice(2);
+      }
+
+      const payload = {
+        ...datos,
+        form_id: id,
+        event_id: eventId,
+        attribution: tracking?.attribution?.() || {}
+      };
+
+      enviando = true;
+      boton.disabled = true;
+      boton.setAttribute('aria-busy', 'true');
+      estado.textContent = 'Enviando…';
+      registrarEvento('form_submit', { form_id: id });
+
+      const controlador = new AbortController();
+      const espera = setTimeout(() => controlador.abort(), 15000);
+
       try {
-        const response = await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:controller.signal});
-        const result = await response.json();
-        if (!response.ok || result.ok !== true) throw new Error('server');
-        status.textContent=id==='contacto'?'Gracias. Recibimos tu consulta y nos pondremos en contacto.':'Gracias por suscribirte.';
-        track.event(id==='contacto'?'generate_lead':'newsletter_signup',{form_id:id,lot_type:String(data.get('lote')||''),event_id:eventId});
-        form.reset();started=false;
-      } catch(error) {
-        status.textContent='No pudimos confirmar el envío. Intentá nuevamente o contactanos por WhatsApp.';
-        track.event('form_error',{form_id:id,error_type:error.name==='AbortError'?'timeout':'server'});
-      } finally { clearTimeout(timeout);busy=false;button.disabled=false;button.removeAttribute('aria-busy'); }
+        const respuesta = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          signal: controlador.signal
+        });
+
+        if (!respuesta.ok) throw new Error('server');
+
+        const resultado = await respuesta.json();
+        if (resultado?.ok !== true) throw new Error('server');
+
+        estado.textContent = id === 'contacto'
+          ? 'Gracias. Recibimos tu consulta y nos pondremos en contacto.'
+          : 'Gracias por suscribirte.';
+
+        registrarEvento(id === 'contacto' ? 'generate_lead' : 'newsletter_signup', {
+          form_id: id,
+          lot_type: datos.lote || '',
+          event_id: eventId
+        });
+
+        formulario.reset();
+        iniciado = false;
+        ultimoContenido = null;
+        eventId = null;
+      } catch (error) {
+        estado.textContent = 'No pudimos confirmar el envío. Intentá nuevamente o escribinos por correo.';
+        registrarEvento('form_error', {
+          form_id: id,
+          error_type: error.name === 'AbortError' ? 'timeout' : 'server'
+        });
+      } finally {
+        clearTimeout(espera);
+        enviando = false;
+        boton.disabled = false;
+        boton.removeAttribute('aria-busy');
+      }
     });
   });
 })();

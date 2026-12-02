@@ -733,6 +733,7 @@ img.mapa-ubicacion:hover {
 }
 .leyenda-lotes {
   margin-top: 48px;
+  
 }
 @media(min-width:2030px) {
   .hero {
@@ -968,4 +969,13 @@ body[data-page="home"] .body-content>.split:first-child h2 {
     font-size: 0.88em;
     white-space: nowrap;
   }
+}
+
+p.hero-financiacion {
+  margin: 12px 0 16px;
+  color: #fff;
+  text-align: center;
+  font-size: clamp(16px, 2vw, 22px);
+  font-weight: 500;
+  line-height: 1.3;
 }
