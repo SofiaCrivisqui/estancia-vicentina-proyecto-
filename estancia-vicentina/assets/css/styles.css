@@ -996,3 +996,14 @@ p.hero-financiacion {
     margin-bottom: 10px;
   }
 }
+
+/* Tamaño del mapa de ubicación */
+img.mapa-ubicacion {
+  display: block;
+  width: 100%;
+  max-width: 750px;
+  height: auto;
+  aspect-ratio: auto;
+  object-fit: contain;
+  margin-inline: auto;
+}
